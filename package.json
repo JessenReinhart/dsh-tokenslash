@@ -1,6 +1,6 @@
 {
   "name": "dsh-tokenslash",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "TypeSafe Jev token optimization suite for DeepSeek Harness (DSH): Subagent Router, Fork Decoupler, Tool Schema Pruner, Output Compactor, and Settings UI",
   "keywords": [
     "dsh-plugin",
@@ -66,4 +66,3 @@
     "@deepseek-ai/schemastery": "3.18.4"
   }
 }
-

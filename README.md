@@ -91,7 +91,7 @@ Local REST endpoints: `GET /api/dsh-tokenslash/stats` (savings + prune counts), 
 
 Antigravity-style planner/executor split inside one turn. Off by default; enable `modules.orchestrator` and set `orchestrator.plannerModel` / `orchestrator.executorModel` (`provider/model` or bare model id; empty means prompt-only orchestration on the current model).
 
-- **Planning** — implementation tasks start on the planner model with a read-only tool set (mutating tools are denied at the pre-execute gate too). The planner outputs a plan ending with `<!-- plan-complete -->`.
+- **Planning** — implementation tasks start on the planner model with a read-only tool set (mutating tools are denied at the pre-execute gate too, including calls nested in `tokenslash_batch`). Unknown tool names not in either set are classified by Jev when `modules.orchestratorJevFallback` is on (default) and fail closed otherwise. The planner outputs a plan ending with `<!-- plan-complete -->`. Allowed: read, read_image, glob, grep, index/peek/diagnose/triage batch, list/query/search/trace/inspect helpers, terminals list/read, team task get/list, plugin_market, todo_write, genui_html, present.
 - **Execution** — the marker hands the turn to the executor model, which edits files and runs builds/tests against the plan.
 - **Hand-back** — the same verification/edit command failing twice, or the executor emitting `<!-- hand-back: reason -->`, returns control to the planner to repair the plan (`orchestrator.maxHandoffs`, default 3).
 - **Reviews** — mid-work user messages and `orchestrator.reviewEverySteps` cadence route the turn to the planner for a progress check; questions are answered by the planner when `plannerModel` is set. The user never picks a model per step.

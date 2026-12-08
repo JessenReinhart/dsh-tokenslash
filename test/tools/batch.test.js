@@ -216,4 +216,48 @@ describe("tokenslash_batch", () => {
     assert.equal(runs[0], "a-start");
     assert.equal(runs[1], "b-start");
   });
+
+  test("guard denies gated tools inside a batch; other members still execute", async () => {
+    const ctx = makeCtx({
+      read: { execute: async () => "read-ok" },
+      write: { execute: async () => { throw new Error("write must not run"); } },
+    });
+    const denied = [];
+    const res = await executeBatch(
+      [{ tool: "read", args: {} }, { tool: "write", args: {} }],
+      ctx,
+      { agent: "a1" },
+      {
+        guard: (name) => {
+          if (name === "write") {
+            denied.push(name);
+            return { kind: "cancel", reason: `"${name}" is disabled during the planning phase` };
+          }
+          return null;
+        },
+      }
+    );
+    assert.equal(res.count, 2);
+    assert.deepEqual(denied, ["write"]);
+    const byTool = Object.fromEntries(res.results.map((r) => [r.tool, r]));
+    assert.equal(byTool.read.success, true);
+    assert.equal(byTool.read.result, "read-ok");
+    assert.equal(byTool.write.success, false);
+    assert.match(byTool.write.error, /disabled during the planning phase/);
+    assert.equal(byTool.write.durationMs >= 0, true);
+  });
+
+  test("guard throwing fails closed for that call only", async () => {
+    const ctx = makeCtx({
+      read: { execute: async () => "read-ok" },
+    });
+    const res = await executeBatch(
+      [{ tool: "read", args: {} }],
+      ctx,
+      undefined,
+      { guard: () => { throw new Error("gate exploded"); } }
+    );
+    assert.equal(res.results[0].success, false);
+    assert.match(res.results[0].error, /guard error/);
+  });
 });

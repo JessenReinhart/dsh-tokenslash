@@ -234,16 +234,72 @@ test("decorateAssembly: executing keeps all tools", () => {
   assert.equal(out.tools.length, 2);
 });
 
-test("gateTool: planner phases deny mutating tools, allow read-only", () => {
+test("gateTool: planner phases deny mutating tools, allow read-only", async () => {
   const { orch } = makeOrchestrator();
   const agent = makeAgent();
   orch.beginTurn(agent, TASK, 1);
-  const deny = orch.gateTool(agent, "edit");
+  const deny = await orch.gateTool(agent, "edit");
   assert.equal(deny.kind, "cancel");
   assert.ok(deny.reason.includes(PLAN_END_MARKER));
-  assert.equal(orch.gateTool(agent, "read"), null);
+  assert.equal(await orch.gateTool(agent, "read"), null);
   orch.noteAssistantText(agent.id, PLAN_TEXT);
-  assert.equal(orch.gateTool(agent, "edit"), null);
+  assert.equal(await orch.gateTool(agent, "edit"), null);
+});
+
+test("gateTool: audited read-only additions allowed in planning", async () => {
+  const { orch } = makeOrchestrator();
+  const agent = makeAgent();
+  orch.beginTurn(agent, TASK, 1);
+  for (const name of ["read_image", "tokenslash_triage", "tokenslash_diagnose", "terminal_read", "terminal_list", "team_task_list", "team_task_get", "plugin_market", "session_event_trace", "todo_write", "genui_html", "present"]) {
+    assert.equal(await orch.gateTool(agent, name), null, `${name} should be allowed`);
+  }
+  assert.equal(PLANNER_TOOLS.has("session_trace_search"), false);
+});
+
+test("gateTool: denylist and unknown tools fail closed without Jev fallback", async () => {
+  const { orch } = makeOrchestrator();
+  const agent = makeAgent();
+  orch.beginTurn(agent, TASK, 1);
+  for (const name of ["pwsh", "write", "subagent", "workflow", "send_message", "create_goal"]) {
+    assert.equal((await orch.gateTool(agent, name)).kind, "cancel", `${name} should be denied`);
+  }
+  // Unknown tool not in either set: default config denies (fallback off in makeCfg).
+  assert.equal((await orch.gateTool(agent, "some_unknown_tool")).kind, "cancel");
+});
+
+test("gateTool: Jev fallback allows safe unknown tool once and caches the result", async () => {
+  const cfg = makeCfg();
+  cfg.modules.orchestratorJevFallback = true;
+  let calls = 0;
+  const jev = { triage: async () => { calls += 1; return { answers: { planner_gate: { choice: "safe" } } }; } };
+  const orch = createOrchestrator(makeCtx(), () => cfg, makeTelemetry(), () => jev);
+  const agent = makeAgent();
+  orch.beginTurn(agent, TASK, 1);
+  assert.equal(await orch.gateTool(agent, "unknown_safe_tool"), null);
+  assert.equal(await orch.gateTool(agent, "unknown_safe_tool"), null);
+  assert.equal(calls, 1, "second call must be served from cache");
+});
+
+test("gateTool: Jev fallback denies destructive, external, skipped, and erroring classifications", async () => {
+  const cfg = makeCfg();
+  cfg.modules.orchestratorJevFallback = true;
+  const scenarios = {
+    destructive: { answers: { planner_gate: { choice: "destructive" } } },
+    external: { answers: { planner_gate: { choice: "external" } } },
+    skipped: { skipped: true },
+    bogus: { answers: { planner_gate: { choice: "wat" } } },
+  };
+  for (const [label, reply] of Object.entries(scenarios)) {
+    const jev = { triage: async () => reply };
+    const orch = createOrchestrator(makeCtx(), () => cfg, makeTelemetry(), () => jev);
+    const agent = makeAgent();
+    orch.beginTurn(agent, TASK, 1);
+    assert.equal((await orch.gateTool(agent, `unknown_${label}`)).kind, "cancel", `${label} should be denied`);
+  }
+  const throwing = createOrchestrator(makeCtx(), () => cfg, makeTelemetry(), () => { throw new Error("client down"); });
+  const agent = makeAgent();
+  throwing.beginTurn(agent, TASK, 1);
+  assert.equal((await throwing.gateTool(agent, "unknown_tool")).kind, "cancel", "getter throw should fail closed");
 });
 
 test("noteAssistantText: plan marker hands off to executor with plan captured", () => {
