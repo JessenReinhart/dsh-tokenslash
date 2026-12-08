@@ -35,6 +35,15 @@ export default function SettingsCard({
       promptPruning: true,
       compaction: true,
       goalGuard: true,
+      orchestrator: false,
+    },
+    orchestrator: {
+      plannerModel: "",
+      executorModel: "",
+      plannerEffort: "",
+      executorEffort: "",
+      maxHandoffs: 3,
+      reviewEverySteps: 0,
     },
   });
 
@@ -413,9 +422,130 @@ export default function SettingsCard({
               />
               Goal Guard
             </label>
+            <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={activeConfig.modules?.orchestrator === true}
+                onChange={(e) =>
+                  updateConfig({
+                    ...activeConfig,
+                    modules: {
+                      ...(activeConfig.modules || {}),
+                      orchestrator: e.target.checked,
+                    },
+                  })
+                }
+              />
+              Orchestrator Mode (Planner / Executor)
+            </label>
           </div>
         </div>
       </div>
+
+      {/* Section 2b: Orchestrator Settings */}
+      {activeConfig.modules?.orchestrator === true && (
+        <div className="ts-section">
+          <div className="ts-section-title">Orchestrator (Planner / Executor)</div>
+          <div className="ts-row">
+            <span className="ts-label">Planner Model:</span>
+            <input
+              className="ts-input"
+              placeholder="provider/model or bare model id (empty = current model)"
+              value={activeConfig.orchestrator?.plannerModel || ""}
+              onChange={(e) =>
+                updateConfig({
+                  ...activeConfig,
+                  orchestrator: { ...(activeConfig.orchestrator || {}), plannerModel: e.target.value },
+                })
+              }
+            />
+          </div>
+          <div className="ts-row">
+            <span className="ts-label">Executor Model:</span>
+            <input
+              className="ts-input"
+              placeholder="provider/model or bare model id (empty = current model)"
+              value={activeConfig.orchestrator?.executorModel || ""}
+              onChange={(e) =>
+                updateConfig({
+                  ...activeConfig,
+                  orchestrator: { ...(activeConfig.orchestrator || {}), executorModel: e.target.value },
+                })
+              }
+            />
+          </div>
+          <div className="ts-row">
+            <span className="ts-label">Planner Effort:</span>
+            <select
+              className="ts-select"
+              value={activeConfig.orchestrator?.plannerEffort || ""}
+              onChange={(e) =>
+                updateConfig({
+                  ...activeConfig,
+                  orchestrator: { ...(activeConfig.orchestrator || {}), plannerEffort: e.target.value },
+                })
+              }
+            >
+              <option value="">Default</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div className="ts-row">
+            <span className="ts-label">Executor Effort:</span>
+            <select
+              className="ts-select"
+              value={activeConfig.orchestrator?.executorEffort || ""}
+              onChange={(e) =>
+                updateConfig({
+                  ...activeConfig,
+                  orchestrator: { ...(activeConfig.orchestrator || {}), executorEffort: e.target.value },
+                })
+              }
+            >
+              <option value="">Default</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div className="ts-row">
+            <span className="ts-label">Max Handoffs:</span>
+            <input
+              className="ts-input"
+              type="number"
+              min="0"
+              style={{ width: "90px" }}
+              value={activeConfig.orchestrator?.maxHandoffs ?? 3}
+              onChange={(e) =>
+                updateConfig({
+                  ...activeConfig,
+                  orchestrator: { ...(activeConfig.orchestrator || {}), maxHandoffs: Number(e.target.value) },
+                })
+              }
+            />
+            <span className="ts-hint">Planner repair loops per turn</span>
+          </div>
+          <div className="ts-row">
+            <span className="ts-label">Review Every Steps:</span>
+            <input
+              className="ts-input"
+              type="number"
+              min="0"
+              style={{ width: "90px" }}
+              value={activeConfig.orchestrator?.reviewEverySteps ?? 0}
+              onChange={(e) =>
+                updateConfig({
+                  ...activeConfig,
+                  orchestrator: { ...(activeConfig.orchestrator || {}), reviewEverySteps: Number(e.target.value) },
+                })
+              }
+            />
+            <span className="ts-hint">0 = disabled; planner reviews progress every N executor steps</span>
+          </div>
+        </div>
+      )}
 
       {/* Section 3: Telemetry Stats */}
       <div className="ts-section">
