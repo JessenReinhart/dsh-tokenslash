@@ -44,6 +44,15 @@ await test("parseConfig defaults", async () => {
   assert.equal(cfg.enabled, true);
   assert.deepEqual(cfg.pinnedTools, []);
   assert.equal(cfg.failOpen, true);
+  assert.equal(cfg.modules.orchestrator, false);
+  assert.deepEqual(cfg.orchestrator, {
+    plannerModel: "",
+    executorModel: "",
+    plannerEffort: "",
+    executorEffort: "",
+    maxHandoffs: 3,
+    reviewEverySteps: 0,
+  });
   const custom = parseConfig({ pinnedTools: ["custom_tool", "another_tool"], failOpen: false });
   assert.deepEqual(custom.pinnedTools, ["custom_tool", "another_tool"]);
   assert.equal(custom.failOpen, false);

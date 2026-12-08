@@ -61,7 +61,7 @@ const EXPECTED_TOOLS = [
   "tokenslash_batch",
   "tokenslash_diagnose",
 ];
-const EXPECTED_ROUTES = 11;
+const EXPECTED_ROUTES = 12;
 
 // --- Cordis loader: devDependency by default, host copy via env override ---
 

@@ -85,6 +85,17 @@ Most users can configure TokenSlash from the DSH settings UI. The main controls 
 | **Fail open** | Preserve tool access when the decision provider cannot be used. |
 | **Modules** | Toggle routing, fork decoupling, prompt pruning, output compaction, observation masking, prefix-cache alignment, and guardrails. |
 
+Local REST endpoints: `GET /api/dsh-tokenslash/stats` (savings + prune counts), `GET /api/dsh-tokenslash/history`, `POST /api/dsh-tokenslash/config`, `POST /api/dsh-tokenslash/triage`, `GET /api/dsh-tokenslash/orchestrator` (phase states).
+
+## Orchestrator mode
+
+Antigravity-style planner/executor split inside one turn. Off by default; enable `modules.orchestrator` and set `orchestrator.plannerModel` / `orchestrator.executorModel` (`provider/model` or bare model id; empty means prompt-only orchestration on the current model).
+
+- **Planning** — implementation tasks start on the planner model with a read-only tool set (mutating tools are denied at the pre-execute gate too). The planner outputs a plan ending with `<!-- plan-complete -->`.
+- **Execution** — the marker hands the turn to the executor model, which edits files and runs builds/tests against the plan.
+- **Hand-back** — the same verification/edit command failing twice, or the executor emitting `<!-- hand-back: reason -->`, returns control to the planner to repair the plan (`orchestrator.maxHandoffs`, default 3).
+- **Reviews** — mid-work user messages and `orchestrator.reviewEverySteps` cadence route the turn to the planner for a progress check; questions are answered by the planner when `plannerModel` is set. The user never picks a model per step.
+
 See [docs/TRIAGE.md](docs/TRIAGE.md) for provider and decision-format details, and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for the tested DSH/Cordis host contracts.
 
 ## Benchmarks and measurement
