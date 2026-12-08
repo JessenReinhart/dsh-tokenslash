@@ -501,6 +501,45 @@ test("attachOrchestrator: inserted message triggers review", () => {
   assert.equal(orch.stateFor(agent.id).phase, PHASE.REVIEW);
 });
 
+test("attachOrchestrator: own steer() continuations are ignored by inbox handlers", () => {
+  const { orch, cfg } = makeOrchestrator();
+  const ctx = makeEventCtx();
+  attachOrchestrator(ctx, orch, () => cfg);
+  const agent = makeAgent();
+  orch.beginTurn(agent, TASK, 1);
+  orch.noteAssistantText(agent.id, PLAN_TEXT);
+  assert.equal(orch.stateFor(agent.id).phase, PHASE.EXECUTING);
+  // "Plan accepted. Execute it now…" claims for the next step: not a user turn.
+  ctx.fire("agent/inbox/claimed", {
+    agent,
+    message: { role: "user", content: "Plan accepted. Execute it now.", source: { kind: "tokenslash-orchestrator" } },
+    turn: 1,
+  });
+  ctx.fire("agent/inbox/inserted", {
+    agent,
+    message: { role: "user", content: "Plan accepted. Execute it now.", source: { kind: "tokenslash-orchestrator" } },
+  });
+  assert.equal(orch.stateFor(agent.id).phase, PHASE.EXECUTING);
+  assert.equal(orch.stateFor(agent.id).reviews, 0);
+  // Real user message mid-execution still routes to review.
+  ctx.fire("agent/inbox/inserted", { agent, message: { role: "user", content: "how is it going?" } });
+  assert.equal(orch.stateFor(agent.id).phase, PHASE.REVIEW);
+});
+
+test("attachOrchestrator: stale new turn re-classifies instead of forcing review", () => {
+  const { orch, cfg } = makeOrchestrator();
+  const ctx = makeEventCtx();
+  attachOrchestrator(ctx, orch, () => cfg);
+  const agent = makeAgent();
+  orch.beginTurn(agent, TASK, 1);
+  assert.equal(orch.stateFor(agent.id).phase, PHASE.PLANNING);
+  // New turn after the planning turn ended without a plan (interrupted/errored):
+  // re-classify the task, don't lock the rest of the session into REVIEW.
+  ctx.fire("agent/inbox/claimed", { agent, message: { role: "user", content: TASK }, turn: 2 });
+  assert.equal(orch.stateFor(agent.id).phase, PHASE.PLANNING);
+  assert.equal(orch.stateFor(agent.id).turn, 2);
+});
+
 test("attachOrchestrator: session assistant message hands off to executor", () => {
   const { orch, cfg } = makeOrchestrator();
   const ctx = makeEventCtx();
