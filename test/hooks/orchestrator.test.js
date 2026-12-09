@@ -19,6 +19,8 @@ import {
   detectHandBack,
   detectPlanComplete,
   extractPlan,
+  plannerPrompt,
+  executorPrompt,
 } from "../../lib/hooks/orchestrator.js";
 
 const BASELINE = Object.freeze({ provider: "test", model: "base" });
@@ -232,6 +234,82 @@ test("decorateAssembly: executing keeps all tools", () => {
   assert.equal(orch.stateFor(agent.id).phase, PHASE.EXECUTING);
   const out = orch.decorateAssembly(agent, { tools: [{ name: "read" }, { name: "edit" }], sections: [] });
   assert.equal(out.tools.length, 2);
+});
+
+test("decorateAssembly: single active agent is resolved without an agent argument", () => {
+  const { orch } = makeOrchestrator();
+  const agent = makeAgent();
+  orch.beginTurn(agent, TASK, 1);
+  // system-prompt/assemble gives AssembleContext, which has no agent field.
+  const out = orch.decorateAssembly(undefined, {
+    tools: [{ name: "read" }, { name: "edit" }, { name: "pwsh" }, { name: "grep" }],
+    sections: [],
+  });
+  assert.equal(out.tools.length, 2, "read-only filter must still apply");
+  const section = out.sections[out.sections.length - 1];
+  assert.equal(section.name, ORCHESTRATOR_SECTION);
+  assert.ok(section.text.includes("ORCHESTRATOR MODE ACTIVE"));
+  assert.ok(section.text.includes("plan-complete"));
+});
+
+test("decorateAssembly: ambiguous active agents leave the assembly alone", () => {
+  const { orch } = makeOrchestrator();
+  const a1 = makeAgent("a1");
+  const a2 = makeAgent("a2");
+  orch.beginTurn(a1, TASK, 1);
+  orch.beginTurn(a2, TASK, 1);
+  const assembly = { tools: [{ name: "read" }, { name: "edit" }], sections: [] };
+  const out = orch.decorateAssembly(undefined, assembly);
+  assert.equal(out.tools.length, 2);
+  assert.equal(out.sections.length, 0, "no cross-wired phase text when two agents are active");
+});
+
+test("orchestrator: hand-off records plan steps and completion timestamp in snapshot", () => {
+  const { orch } = makeOrchestrator();
+  const agent = makeAgent();
+  orch.beginTurn(agent, TASK, 1);
+  orch.noteAssistantText(agent.id, "1. Read config\n2. Edit the file\n3. Run tests\n<!-- plan-complete -->");
+  const snap = orch.snapshot(agent.id);
+  assert.equal(snap.phase, PHASE.EXECUTING);
+  assert.equal(snap.planSteps, 3);
+  assert.ok(snap.planCompleteAt > 0);
+});
+
+test("orchestrator: unnumbered plan still hands off with zero counted steps", () => {
+  const { orch } = makeOrchestrator();
+  const agent = makeAgent();
+  orch.beginTurn(agent, TASK, 1);
+  orch.noteAssistantText(agent.id, "Read then edit. <!-- plan-complete -->");
+  const snap = orch.snapshot(agent.id);
+  assert.equal(snap.phase, PHASE.EXECUTING);
+  assert.equal(snap.planSteps, 0);
+});
+
+test("orchestrator: question turns expose no plan completion fields", () => {
+  const { orch } = makeOrchestrator();
+  const agent = makeAgent();
+  orch.beginTurn(agent, "what does gateTool do?", 1);
+  const snap = orch.snapshot(agent.id);
+  assert.equal(snap.phase, PHASE.REVIEW);
+  assert.equal(snap.planSteps, 0);
+  assert.equal(snap.planCompleteAt, 0);
+});
+
+test("plannerPrompt: states orchestrator mode, roles, and the hand-off marker", () => {
+  const text = plannerPrompt();
+  assert.ok(text.includes("ORCHESTRATOR MODE ACTIVE"));
+  assert.ok(text.includes("You are the PLANNER"));
+  assert.ok(text.includes(PLAN_END_MARKER));
+  assert.ok(/[Vv]erify:/.test(text));
+});
+
+test("executorPrompt: announces unlocked tools and the hand-back marker", () => {
+  const text = executorPrompt("1. Goal: fix bug");
+  assert.ok(text.includes("ORCHESTRATOR MODE ACTIVE"));
+  assert.ok(text.includes("EXECUTOR"));
+  assert.ok(text.includes("UNLOCKED"));
+  assert.ok(text.includes("hand-back:"));
+  assert.ok(text.includes("1. Goal: fix bug"));
 });
 
 test("gateTool: planner phases deny mutating tools, allow read-only", async () => {
