@@ -1,7 +1,7 @@
 // test/config.test.js
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseConfig, parseModelTiers, getConfigForProvider, ConfigSchema } from "../lib/config.js";
+import { parseConfig, parseModelTiers, getConfigForProvider, ConfigSchema, stripUnknownConfigKeys, sanitizeConfig } from "../lib/config.js";
 import z from "@deepseek-ai/schemastery";
 
 // Verified against RC app.asar @deepseek-ai/dsh-settings/lib/index.js,
@@ -103,4 +103,35 @@ await test("getConfigForProvider overrides", async () => {
   assert.equal(cfg.provider, "custom");
   assert.equal(cfg.customBaseUrl, "https://example.com");
   assert.equal(cfg.model, "test-model");
+});
+
+await test("stripUnknownConfigKeys drops stale fields the host would reject", async () => {
+  const stale = {
+    enabled: true,
+    bogusTop: 1,
+    orchestrator: { plannerModel: "x", workerStepCap: 5, maxHandoffs: 3, reviewEverySteps: 0, bogusNested: true },
+    modules: { orchestrator: true, bogusModule: false },
+  };
+  const stripped = stripUnknownConfigKeys(stale);
+  assert.equal(stripped.bogusTop, undefined);
+  assert.equal(stripped.modules.bogusModule, undefined);
+  assert.equal(stripped.modules.orchestrator, true);
+  assert.equal(stripped.orchestrator.plannerModel, "x");
+  assert.equal(stripped.orchestrator.workerStepCap, 5);
+  assert.equal(stripped.orchestrator.maxHandoffs, undefined);
+  assert.equal(stripped.orchestrator.reviewEverySteps, undefined);
+  assert.equal(stripped.orchestrator.bogusNested, undefined);
+});
+
+await test("parseConfig never emits schema-unknown keys (host write-safe)", async () => {
+  const cfg = parseConfig({ orchestrator: { maxHandoffs: 3, workerStepCap: 7 }, bogusTop: 1 });
+  assert.equal(cfg.bogusTop, undefined);
+  assert.equal(cfg.orchestrator.maxHandoffs, undefined);
+  assert.equal(cfg.orchestrator.workerStepCap, 7);
+});
+
+await test("sanitizeConfig returns schema-known keys on defaults on failure", async () => {
+  const cfg = sanitizeConfig({ orchestrator: { maxHandoffs: 9, plannerModel: "kept" } });
+  assert.equal(cfg.orchestrator.plannerModel, "kept");
+  assert.equal(cfg.orchestrator.maxHandoffs, undefined);
 });
