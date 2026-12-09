@@ -50,8 +50,7 @@ await test("parseConfig defaults", async () => {
     executorModel: "",
     plannerEffort: "",
     executorEffort: "",
-    maxHandoffs: 3,
-    reviewEverySteps: 0,
+    workerStepCap: 3,
   });
   const custom = parseConfig({ pinnedTools: ["custom_tool", "another_tool"], failOpen: false });
   assert.deepEqual(custom.pinnedTools, ["custom_tool", "another_tool"]);

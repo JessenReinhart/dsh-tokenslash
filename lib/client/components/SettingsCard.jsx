@@ -42,8 +42,7 @@ export default function SettingsCard({
       executorModel: "",
       plannerEffort: "",
       executorEffort: "",
-      maxHandoffs: 3,
-      reviewEverySteps: 0,
+      workerStepCap: 3,
     },
   });
 
@@ -511,38 +510,21 @@ export default function SettingsCard({
             </select>
           </div>
           <div className="ts-row">
-            <span className="ts-label">Max Handoffs:</span>
+            <span className="ts-label">Worker Step Cap:</span>
             <input
               className="ts-input"
               type="number"
               min="0"
               style={{ width: "90px" }}
-              value={activeConfig.orchestrator?.maxHandoffs ?? 3}
+              value={activeConfig.orchestrator?.workerStepCap ?? 3}
               onChange={(e) =>
                 updateConfig({
                   ...activeConfig,
-                  orchestrator: { ...(activeConfig.orchestrator || {}), maxHandoffs: Number(e.target.value) },
+                  orchestrator: { ...(activeConfig.orchestrator || {}), workerStepCap: Number(e.target.value) },
                 })
               }
             />
-            <span className="ts-hint">Planner repair loops per turn</span>
-          </div>
-          <div className="ts-row">
-            <span className="ts-label">Review Every Steps:</span>
-            <input
-              className="ts-input"
-              type="number"
-              min="0"
-              style={{ width: "90px" }}
-              value={activeConfig.orchestrator?.reviewEverySteps ?? 0}
-              onChange={(e) =>
-                updateConfig({
-                  ...activeConfig,
-                  orchestrator: { ...(activeConfig.orchestrator || {}), reviewEverySteps: Number(e.target.value) },
-                })
-              }
-            />
-            <span className="ts-hint">0 = disabled; planner reviews progress every N executor steps</span>
+            <span className="ts-hint">Max consecutive worker steps before the brain re-takes control (0 = unlimited)</span>
           </div>
         </div>
       )}

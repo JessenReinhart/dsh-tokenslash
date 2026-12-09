@@ -85,16 +85,17 @@ Most users can configure TokenSlash from the DSH settings UI. The main controls 
 | **Fail open** | Preserve tool access when the decision provider cannot be used. |
 | **Modules** | Toggle routing, fork decoupling, prompt pruning, output compaction, observation masking, prefix-cache alignment, and guardrails. |
 
-Local REST endpoints: `GET /api/dsh-tokenslash/stats` (savings + prune counts), `GET /api/dsh-tokenslash/history`, `POST /api/dsh-tokenslash/config`, `POST /api/dsh-tokenslash/triage`, `GET /api/dsh-tokenslash/orchestrator` (phase states).
+Local REST endpoints: `GET /api/dsh-tokenslash/stats` (savings + prune counts), `GET /api/dsh-tokenslash/history`, `POST /api/dsh-tokenslash/config`, `POST /api/dsh-tokenslash/triage`, `GET /api/dsh-tokenslash/orchestrator` (route summary + per-session override state).
 
 ## Orchestrator mode
 
-Antigravity-style planner/executor split inside one turn. Off by default; enable `modules.orchestrator` and set `orchestrator.plannerModel` / `orchestrator.executorModel` (`provider/model` or bare model id; empty means prompt-only orchestration on the current model).
+Per-step brain/worker routing inside one turn. Off by default; enable `modules.orchestrator` and set `orchestrator.executorModel` (`provider/model` or bare model id; empty means no worker routing). `orchestrator.plannerModel` optionally overrides the brain model (default is the user's own model).
 
-- **Planning** — implementation tasks start on the planner model with a read-only tool set (mutating tools are denied at the pre-execute gate too, including calls nested in `tokenslash_batch`). Unknown tool names not in either set are classified by Jev when `modules.orchestratorJevFallback` is on (default) and fail closed otherwise. The planner outputs a plan ending with `<!-- plan-complete -->`. Allowed: read, read_image, glob, grep, index/peek/diagnose/triage batch, list/query/search/trace/inspect helpers, terminals list/read, team task get/list, plugin_market, todo_write, genui_html, present.
-- **Execution** — the marker hands the turn to the executor model, which edits files and runs builds/tests against the plan.
-- **Hand-back** — the same verification/edit command failing twice, or the executor emitting `<!-- hand-back: reason -->`, returns control to the planner to repair the plan (`orchestrator.maxHandoffs`, default 3).
-- **Reviews** — mid-work user messages and `orchestrator.reviewEverySteps` cadence route the turn to the planner for a progress check; questions are answered by the planner when `plannerModel` is set. The user never picks a model per step.
+- **Brain** — one conversational owner (the user's own model, or `plannerModel` if set) always speaks to the user. Planning is continuous; there is no plan mode and no approval step. User pins (`@model ...`), stop intents, design/decision questions, ambiguity, and risk always stay on the brain. Mid-work user messages return the next step to the brain via `requestReview`.
+- **Worker** — steps classified as cheap repetitive work (tool follow-through, formatting, boilerplate edits, verbatim "continue") run on the cheaper `executorModel`. The worker is a general step runner, not limited to tool calls; it gets a short containment prompt and may emit `NEEDS-BRAIN` on its own line to escalate. The next step always re-classifies.
+- **Routing** — `routeStep` decides each step via `classifyStep` regex heuristics (cheap, ~zero token cost). Text the heuristics cannot place returns `unsure` and consults Jev only when `modules.orchestratorJevFallback` is on; on any uncertainty the brain wins by default. Nothing is ever denied or aborted: that is what caused the old `Pwsh / Error: tool call aborted before dispatch` failure, now impossible by construction.
+- **Safety rails** — `orchestrator.workerStepCap` (default 3) caps consecutive worker steps and bounces to the brain; friction (repeat failures on the same command, default streak >= 2) bounces to the brain and counts an escalation; stickiness keeps the live model on ambiguous steps so context is not burned on a swap for nothing.
+- **Composer toggle** — the composer icon (order 51, beside the savings pill) flips `POST /api/dsh-tokenslash/orchestrator` `{ sessionId, enabled }` to override the module flag per conversation. The turn-tail chip reports routing (`routed N steps to cheap model`) from the `finished` telemetry `routeSummary`, not plan completion.
 
 See [docs/TRIAGE.md](docs/TRIAGE.md) for provider and decision-format details, and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for the tested DSH/Cordis host contracts.
 
